@@ -1,34 +1,75 @@
-Run gradle :app:assembleDebug
-
-Welcome to Gradle 8.9!
-
-Here are the highlights of this release:
- - Enhanced Error and Warning Messages
- - IDE Integration Improvements
- - Daemon JVM Information
-
-For more details see https://docs.gradle.org/8.9/release-notes.html
-
-Starting a Gradle Daemon (subsequent builds will be faster)
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Directory '/home/runner/work/-ELCLASSICO-/-ELCLASSICO-' does not contain a Gradle build.
-
-A Gradle build's root directory should contain one of the possible settings files: settings.gradle, settings.gradle.kts, settings.gradle.dcl.It may also contain one of the possible build files: build.gradle, build.gradle.kts, build.gradle.dcl.
-
-To create a new Gradle build in this directory run 'gradle init'
-
-For more information about the 'init' task, please refer to https://docs.gradle.org/8.9/userguide/build_init_plugin.html in the Gradle documentation.
-
-For more details on creating a Gradle build, please refer to https://docs.gradle.org/8.9/userguide/tutorial_using_tasks.html in the Gradle documentation.
-
-* Try:
-> Run gradle init to create a new Gradle build in this directory.
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 1s
-Error: Process completed with exit code 1.
+name: Build Android APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Android project
+        run: |
+          mkdir -p app/src/main/assets
+          cp index.html app/src/main/assets/index.html
+          mkdir -p "$(dirname settings.gradle)"
+          cat > settings.gradle <<'END_FILE'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = 'ELCLASSICO'
+          include ':app'
+          END_FILE
+          mkdir -p "$(dirname build.gradle)"
+          cat > build.gradle <<'END_FILE'
+          plugins { id 'com.android.application' version '8.7.3' apply false }
+          END_FILE
+          mkdir -p "$(dirname app/build.gradle)"
+          cat > app/build.gradle <<'END_FILE'
+          plugins { id 'com.android.application' }
+          android {
+           namespace 'com.elclassico.game'
+           compileSdk 35
+           defaultConfig { applicationId 'com.elclassico.game'; minSdk 23; targetSdk 35; versionCode 1; versionName '1.0' }
+          }
+          END_FILE
+          mkdir -p "$(dirname app/src/main/AndroidManifest.xml)"
+          cat > app/src/main/AndroidManifest.xml <<'END_FILE'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+           <uses-permission android:name="android.permission.INTERNET" />
+           <application android:label="ELCLASSICO" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+            <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+           </application>
+          </manifest>
+          END_FILE
+          mkdir -p "$(dirname app/src/main/java/com/elclassico/game/MainActivity.java)"
+          cat > app/src/main/java/com/elclassico/game/MainActivity.java <<'END_FILE'
+          package com.elclassico.game;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.WebView;
+          public class MainActivity extends Activity {
+           private WebView web;
+           @Override public void onCreate(Bundle state) {
+            super.onCreate(state);
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            web = new WebView(this);
+            web.getSettings().setJavaScriptEnabled(true);
+            web.getSettings().setDomStorageEnabled(true);
+            web.getSettings().setAllowFileAccess(false);
+            web.getSettings().setAllowContentAccess(false);
+            setContentView(web);
+            web.loadUrl("file:///android_asset/index.html");
+           }
+          }
+          END_FILE
+      - name: Build APK
+        run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ELCLASSICO-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
